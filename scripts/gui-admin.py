@@ -22,6 +22,8 @@ import sys
 import os
 import shutil
 import re
+import regex
+import html
 import json
 import tempfile
 import subprocess
@@ -336,6 +338,22 @@ class ArcubusAdminApp:
             "Key point two.\n"
             "Key point three."
         )
+        
+        takeaways= self.art_takeaways.get("1.0","end-1c").strip()#used for retrieving texts from text widgets 
+        
+        takeaway_items = [
+            item.strip()
+            for item in takeaways.splitlines()
+            if item.strip()
+        ]
+
+        takeaways_html = "<ol>\n"
+
+        for item in takeaway_items:
+            takeaways_html += f"<li>{html.escape(item)}</li>\n"
+
+        takeaways_html += "</ol>"
+        
 
         ttk.Separator(
             self.scrollable_frame,
@@ -1745,90 +1763,143 @@ class ArcubusAdminApp:
         #remove standalone file
         target_url = f"arcubus.in/knowledge/{selected_filename}"
 
-        url_position = updated_knowledge_html.find(target_url)#returns the starting index of url
+        #url_position = updated_knowledge_html.find(target_url)#returns the starting index of url
 
-        if url_position != -1:
+        # if url_position != -1:
 
-            # Find the opening brace of the BlogPosting object.
-            object_start = updated_knowledge_html.rfind(
-                "{",# rfind finds the last occurence of "{"
-                0, #index of search range beginning
-                url_position
-            )
+        #     # Find the opening brace of the BlogPosting object.
+        #     object_start = updated_knowledge_html.rfind(
+        #         "{",# rfind finds the last occurence of "{"
+        #         0, #index of search range beginning
+        #         url_position
+        #     )
 
-            if object_start != -1:
+        #     if object_start != -1:
 
-                depth = 0 # keeps track of nesting level of the 
-                in_string = False #tracks whether the current character being read is inside a JSON string or outside it
-                #escaped_char = False
-                object_end = None #initially none as the end hasnt been found
+        #         depth = 0 # keeps track of nesting level of the 
+        #         in_string = False #tracks whether the current character being read is inside a JSON string or outside it
+        #         #escaped_char = False
+        #         object_end = None #initially none as the end hasnt been found
 
-                # Find the matching closing brace, ignoring
-                # braces that occur inside JSON strings.
+        #         # Find the matching closing brace, ignoring
+        #         # braces that occur inside JSON strings.
 
-                for index in range(
-                    object_start,
-                    len(updated_knowledge_html)
-                ):
+        #         for index in range(
+        #             object_start,
+        #             len(updated_knowledge_html)
+        #         ):
 
-                    char = updated_knowledge_html[index]
+        #             char = updated_knowledge_html[index]
 
-                    if in_string:
+        #             if in_string:
 
-                        # if escaped_char:
-                        #     escaped_char = False
+        #                 # if escaped_char:
+        #                 #     escaped_char = False
 
-                        # elif char == "\\":
-                        #     escaped_char = True
+        #                 # elif char == "\\":
+        #                 #     escaped_char = True
 
-                        elif char == '"':
-                            in_string = False
+        #                 elif char == '"':
+        #                     in_string = False
 
-                        continue
+        #                 continue
 
-                    if char == '"':
-                        in_string = True
+        #             if char == '"':
+        #                 in_string = True
 
-                    elif char == "{":
-                        depth += 1
+        #             elif char == "{":
+        #                 depth += 1
 
-                    elif char == "}":
-                        depth -= 1
+        #             elif char == "}":
+        #                 depth -= 1
 
-                        if depth == 0:
-                            object_end = index + 1
-                            break
+        #                 if depth == 0:
+        #                     object_end = index + 1
+        #                     break
 
-                if object_end is not None:
+        #         if object_end is not None:
 
-                    # Remove the object and one adjacent comma,
-                    # if present, so the JSON array remains valid.
+        #             # Remove the object and one adjacent comma,
+        #             # if present, so the JSON array remains valid.
 
-                    remove_start = object_start
-                    remove_end = object_end
+        #             remove_start = object_start
+        #             remove_end = object_end
 
-                    #slicing
-                    before = updated_knowledge_html[:remove_start]
-                    after = updated_knowledge_html[remove_end:]
+        #             #slicing
+        #             before = updated_knowledge_html[:remove_start]
+        #             after = updated_knowledge_html[remove_end:]
 
-                    if before.rstrip().endswith(","):
-                        comma_position = (
-                            len(before.rstrip()) - 1
-                        )
-                        remove_start = comma_position
+        #             if before.rstrip().endswith(","):
+        #                 comma_position = (
+        #                     len(before.rstrip()) - 1
+        #                 )
+        #                 remove_start = comma_position
 
-                    elif after.lstrip().startswith(","):
-                        comma_position = ( #finds loc in the original html string
-                            remove_end
-                            + len(after) - len(after.lstrip())
-                        )
-                        remove_end = comma_position + 1
+        #             elif after.lstrip().startswith(","):
+        #                 comma_position = ( #finds loc in the original html string
+        #                     remove_end
+        #                     + len(after) - len(after.lstrip())
+        #             c    )
+        #                 remove_end = comma_position + 1
 
-                    updated_knowledge_html = (
-                        updated_knowledge_html[:remove_start]
-                        + updated_knowledge_html[remove_end:]
+        #             updated_knowledge_html = (
+        #                 updated_knowledge_html[:remove_start]
+        #                 + updated_knowledge_html[remove_end:]
+        #             )
+        
+        object_pattern = regex.compile(
+            r'''
+            \{
+                (?:
+                    [^{}"] +
+                    |
+                    "(?:\\\[^"\\])*"
+                    |
+                    (?R)
+                )*
+            /}
+            ''',
+            regex.VERBOSE| regex.DOTALL
+        )
+        
+        for match in object_pattern.finditer(updated_knowledge_html):
+            
+            article_object = match.group()
+            
+            if(
+                regex.search(r'"@type"\s*:\s*"BlogPosting"',article_object)
+                and target_url in article_object
+            ):
+                
+                start=match.start()
+                end=match.end()
+                
+                remove_start=start
+                remove_end=end
+                
+                
+                # slicing
+                before = updated_knowledge_html[:remove_start]
+                after = updated_knowledge_html[remove_end:]
+                
+                if before.rstrip().endswith(","):
+                    comma_position=(
+                        len(before.rstrip())-1
                     )
-
+                    remove_start=comma_position
+                    
+                elif after.lstrip().startswith(","):
+                    comma_position=(
+                        remove_end + len(after) - len(after.lstrip())
+                    )         
+                    remove_end=comma_position+1
+                    
+                updated_knowledge_html(
+                    updated_knowledge_html[:remove_start]
+                    + updated_knowledge_html[remove_end:]
+                )
+                
+                break
         # -----------------------------------------------------
         # STEP 8: CONFIRM BEFORE DELETION
         # -----------------------------------------------------
@@ -1859,7 +1930,7 @@ class ArcubusAdminApp:
         )
 
         if not confirmed:
-            return
+            return 
 
         # -----------------------------------------------------
         # STEP 9: WRITE THE UPDATED KNOWLEDGE CENTRE
@@ -3197,6 +3268,28 @@ class ArcubusAdminApp:
                 '"text": "REPLACE — answer it directly in the first sentence, then add the qualification."',
                 f'"text": "{escape(a1)}"'
             )
+            
+        else:
+
+            html = html.replace(
+                "REPLACE — a question a client actually asks, phrased the way they say it?",
+                ""
+            )
+
+            html = html.replace(
+                "REPLACE — answer it directly in the first sentence, then add the qualification. This text must match the FAQPage JSON-LD in the head.",
+                ""
+            )
+
+            html = html.replace(
+                '"name": "REPLACE — a question a client actually asks, phrased the way they say it?"',
+                ""
+            )
+
+            html = html.replace(
+                '"text": "REPLACE — answer it directly in the first sentence, then add the qualification."',
+                ""
+            )
 
         # -----------------------------------------------------
         # FAQ 2
@@ -3222,6 +3315,28 @@ class ArcubusAdminApp:
             html = html.replace(
                 '"text": "REPLACE — answer."',
                 f'"text": "{escape(a2)}"'
+            )
+            
+        else:
+
+            html = html.replace(
+                "REPLACE — second question?",
+                ""
+            )
+
+            html = html.replace(
+                "REPLACE — answer.",
+                ""
+            )
+
+            html = html.replace(
+                '"name": "REPLACE — second question?"',
+                ""
+            )
+
+            html = html.replace(
+                '"text": "REPLACE — answer."',
+                ""
             )
 
         out_path = KNOWLEDGE_DIR / f"{slug}.html"
